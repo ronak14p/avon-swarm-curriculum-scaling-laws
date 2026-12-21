@@ -1,0 +1,678 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=1in,headheight=14pt]{geometry}
+\usepackage{amsmath,amssymb,amsthm,graphicx,booktabs,xcolor}
+\usepackage{hyperref}
+\definecolor{ink}{HTML}{115E77}
+\hypersetup{pdfauthor={Ronak Patel (Avon Labs)}, pdftitle={Training Swarms from Small Seeds: Mean-Field Transfer and Optimal Population Growth},colorlinks=true,linkcolor=ink,citecolor=ink,urlcolor=ink}
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\newcommand{\E}{\mathbb E}
+\newcommand{\R}{\mathbb R}
+\newcommand{\Law}{\mathcal L}
+\newcommand{\emp}{\mu_t^n}
+\newcommand{\W}{W_1}
+\newcommand{\gap}{\mathcal G}
+\newcommand{\dd}{\,\mathrm d}
+\newcommand{\eps}{\varepsilon}
+\newcommand{\clip}{\operatorname{clip}}
+\setlength{\parskip}{3pt}
+\setlength{\parindent}{1em}
+\setlength{\abovedisplayskip}{8pt}
+\setlength{\belowdisplayskip}{8pt}
+\raggedbottom
+\pagestyle{plain}
+\begin{document}
+\begin{center}
+{\color{ink}\LARGE\bfseries Training Swarms from Small Seeds\par}
+\vspace{5pt}
+{\Large Mean-Field Transfer and Optimal Population Growth\par}
+\vspace{13pt}
+{\large Ronak Patel}\\[2pt]
+Avon Labs \quad $\cdot$ \quad \href{mailto:ronak@avonlabs.com}{\texttt{ronak@avonlabs.com}}
+\end{center}
+\begin{abstract}
+When should a shared controller move to a larger training population?
+We separate the error of transferring a policy from the work of fitting it.
+For one-dimensional interacting particles we bound empirical Wasserstein error,
+tagged trajectories and finite-to-finite policy regret with explicit horizon
+constants. A binary example exhibits both exponential amplification and a
+policy switch at an exactly computable seed size. For an optimizer with
+contraction $q$ and signed optimum drift proportional to $n^{-1/2}$, the
+optimal interior growth ratio is $q^{-2/3}$. A price argument optimizes
+the update count as well. In a solvable swarm starting at zero, an integer
+certificate proves that $8,16,32,64,128$ minimizes agent-steps at regret
+$0.00072$. Exact integration costs 992 agent-steps versus 2,048 for direct
+training. Fresh Gaussian sampling reverses the ranking when each schedule
+uses its smallest constant batch meeting the same expected regret. The
+difference identifies the role of gradient noise in curriculum design.
+\end{abstract}
+
+\section{Three decisions in population transfer}
+A swarm designer can deploy a small-population optimum unchanged, continue
+training it at larger sizes, or spend every update at deployment scale.
+These decisions require different information. A uniform value bound controls
+the first. For the second, an optimizer must retain useful progress when the
+population changes. For the third, the direct baseline must use the same
+update rule and stopping criterion as the curriculum.
+
+We first compare policies in one shared class. The bound depends on the
+closed-loop interaction, so sensing the empirical state too sharply can
+destroy stability even in a simple physical system. We then give a task where
+the population determines which of two behaviors pays. Finally we optimize
+the entire sequence of training sizes under an explicit contraction law.
+The model admits an exact implementation as a two-transition swarm with a
+learned scalar action. This lets us compare predictions to runs initialized
+at zero and isolate the cost of replacing integration by sampling.
+
+\paragraph{Scope of the result.}
+The transfer theorem holds without convexity. The optimization theorem uses
+stronger structure, exhibited and tested separately. In particular, two
+optimizers on the very same objective can have different growth ratios.
+All values are per agent. All compute figures count simulated agent
+transitions, including each rollout in a batch.
+
+\newpage
+\section{Closed-loop particle control}
+Fix a horizon $H\ge1$. Agent $i$ observes its own state $X^i_t\in\R$ and
+the empirical law $\emp=n^{-1}\sum_{i=1}^n\delta_{X^i_t}$. It uses the
+same Markov rule $U_t^i\sim\pi_t(\cdot\mid X_t^i,\emp)$ as every other
+agent. Reordering the other agents leaves this input invariant. The joint
+action rule is equivariant under relabeling. Given the current states,
+private action and transition draws are independent across agents. Integrate
+the actions out of the controlled kernel $P_t$ and reward $r_t$ to obtain
+\[
+ K_t^\pi(x,\nu)=\int P_t(\cdot\mid x,u,\nu)\pi_t(du\mid x,\nu),
+ \qquad
+ f_t^\pi(x,\nu)=\int r_t(x,u,\nu)\pi_t(du\mid x,\nu).
+\]
+We assume Borel kernels, finite first moments and integrable rewards.
+Start with independent states of common law $\mu_0$ and define
+\[
+ \mu_{t+1}=\int K_t^\pi(x,\mu_t)\mu_t(dx),\qquad
+ F_t^\pi(\nu)=\int f_t^\pi(x,\nu)\nu(dx).
+\]
+For fixed nonnegative weights $w_t$ set
+\[
+ J_n(\pi)=\sum_{t=0}^{H-1}w_t\E F_t^\pi(\emp),\qquad
+ J_\infty(\pi)=\sum_{t=0}^{H-1}w_t F_t^\pi(\mu_t).
+\]
+A terminal payoff may be folded into the expected last reward.
+
+\paragraph{Uniform assumptions.}
+For all rules in a common, size-independent class $\Pi$ on all input laws,
+suppose, with $a,L_\mu,R\ge0$,
+\begin{align}
+ \W(K_t^\pi(x,\nu),K_t^\pi(y,\eta))
+ &\le a|x-y|+L_\mu\W(\nu,\eta),\label{eq:kernel}\\
+ |F_t^\pi(\nu)-F_t^\pi(\eta)|&\le R\W(\nu,\eta).\label{eq:reward}
+\end{align}
+Here $\W$ is the infimum of expected absolute displacement over couplings.
+For example, separate reward moduli $R_x,R_\mu$ give $R=R_x+R_\mu$ by
+integration against a coupling. An open-loop transition modulus alone
+cannot bound a discontinuous feedback law.
+
+Write $G_t$ for the CDF of $\mu_t$. We require
+\[
+ B_t=\sup_{\pi\in\Pi}\int_\R\sqrt{G_t(z)(1-G_t(z))}\dd z\le B<\infty .
+\]
+Any law supported in an interval of length $D$ has $B_t\le D/2$ if the
+length bound is uniform. A uniform Gaussian tail also suffices, since the square
+root of an exponentially decaying tail is integrable. This explicit
+one-dimensional condition avoids a dimension-free empirical rate assumption.
+
+\newpage
+\section{Finite populations and tagged agents}
+Let $\rho=a+L_\mu$, $S_t(\rho)=\sum_{j=0}^{t-1}\rho^j$ with $S_0=0$,
+and $D_t=1+L_\mu S_t(\rho)$.
+\begin{lemma}[Independent empirical law]\label{lem:emp}
+For $n$ independent draws from $\mu_t$ with empirical law $\widehat\mu_t$,
+$\E\W(\widehat\mu_t,\mu_t)\le B_t/\sqrt n$.
+\end{lemma}
+\begin{proof}
+For real $x,y$, $|x-y|$ is the integral of the absolute difference of
+the indicators of $x\le z$ and $y\le z$. Thus every coupling costs at
+least the integral of the absolute CDF difference. For a common uniform
+draw $U$ and generalized inverses $G^{-1}(U)=\inf\{z:G(z)\ge U\}$,
+these indicators are nested at every $z$, giving equality. The empirical
+CDF at $z$ has mean $G_t(z)$ and variance $G_t(z)(1-G_t(z))/n$.
+Cauchy--Schwarz bounds its expected absolute error by the standard
+deviation. Tonelli's theorem gives the claim.
+\end{proof}
+
+\begin{theorem}[Propagation of chaos]\label{th:chaos}
+There exist independent mean-field chains $Y^i$ with marginals $\mu_t$
+coupled to the particles so that
+\begin{align}
+ d_t:=\E|X^i_t-Y^i_t|&\le
+ \frac{L_\mu}{\sqrt n}\sum_{s<t}\rho^{t-1-s} B_s
+ \le \frac{B L_\mu S_t(\rho)}{\sqrt n},\label{eq:tag}\\
+ \E\W(\emp,\mu_t)&\le d_t+B_t/\sqrt n\le BD_t/\sqrt n.\label{eq:emp}
+\end{align}
+For $\ell\le n$ labeled paths through $t$, their joint law is within
+$\ell\sum_{s=0}^t d_s$ in Wasserstein distance of the product path law,
+using the sum of absolute differences across times and labels.
+\end{theorem}
+\begin{proof}
+Take $Y_0^i=X_0^i$. At each step draw fresh independent uniforms
+$U_t^i$. For each pair use the common-uniform construction from
+Lemma~\ref{lem:emp} with kernels $K_t^\pi(X_t^i,\emp)$ and
+$K_t^\pi(Y_t^i,\mu_t)$. The inverse is measurable since its sublevel
+events are defined by the kernel CDF. The first coordinates have the
+required conditional independence. Each second chain uses only its own
+initial state and uniforms and the deterministic law flow. All pairs
+are exchangeable. Matching equal labels to the empirical law of $Y$ and
+applying the lemma gives the first inequality in \eqref{eq:emp}.
+Conditional optimality of the coupling and \eqref{eq:kernel} yield
+\[
+ d_{t+1}\le a d_t+L_\mu\E\W(\emp,\mu_t)
+ \le \rho d_t+L_\mu B_t/\sqrt n .
+\]
+Iteration from $d_0=0$ proves both bounds. The same coupling restricted
+to $\ell$ paths has the stated expected cost.
+\end{proof}
+
+\newpage
+\section{Transfer constants and their horizon dependence}
+Define $C_H=RB\sum_{t=0}^{H-1}w_tD_t$ and
+$\gap_n(\pi)=\sup_{\pi'\in\Pi}J_n(\pi')-J_n(\pi)$.
+\begin{theorem}[Finite-to-finite control]\label{th:transfer}
+If $\gap_m(\widehat\pi)\le\eta$, then
+\[
+ \sup_{\pi\in\Pi}|J_n(\pi)-J_\infty(\pi)|\le C_H/\sqrt n,\qquad
+ \gap_N(\widehat\pi)\le\eta+2C_H(m^{-1/2}+N^{-1/2}).
+\]
+For attained optima and $\widehat\pi=\pi_m^*$ the second left side is
+$|J_N(\pi_m^*)-J_N(\pi_N^*)|$ and $\eta=0$.
+\end{theorem}
+\begin{proof}
+Sum \eqref{eq:reward} using \eqref{eq:emp}. By the triangle inequality,
+each policy changes value by at most $b=C_H(m^{-1/2}+N^{-1/2})$.
+Hence $\sup J_N\le\sup J_m+b$ and
+$J_N(\widehat\pi)\ge J_m(\widehat\pi)-b$. Subtraction proves the claim.
+For a randomly trained rule the argument holds conditionally on the rule
+with evaluation on fresh trajectories.
+\end{proof}
+
+For unit weights, set $U_H=\sum_{t<H}D_t$. Summing the geometric series
+and its partial sums gives the exact expression
+\[
+ U_H=H+L_\mu
+ \begin{cases}
+ (H-S_H(\rho))/(1-\rho),&\rho\ne1,\\
+ H(H-1)/2,&\rho=1.
+ \end{cases}
+\]
+When $\rho<1$, $U_H\le H(1+L_\mu/(1-\rho))$, so average reward
+has a constant uniform in $H$. For weights $\gamma^t$, $0<\gamma<1$,
+the same bound replaces $H$ by $1/(1-\gamma)$. In the time-homogeneous
+case the map $\nu\mapsto\int K(x,\nu)\nu(dx)$ contracts by $\rho$,
+by coupling inputs and then outputs. The average bound therefore also
+controls limiting average values whenever they exist. Mere ergodicity
+without a quantitative rate supplies no such constant here.
+
+If $a\le1$, induction gives $D_t\le(1+L_\mu)^t$. On $[0,1]$ with
+$R=1$, the requested regret multiplier $2C_H$ for unit weights is at most
+$((1+L_\mu)^H-1)/L_\mu$ for $L_\mu>0$, and $H$ at zero.
+For fixed positive $L_\mu$ this is $O(e^{L_\mu H})$. For $a>1$,
+the local growth must also enter. A large upper bound need not describe
+the realized regret of a bounded task.
+
+\newpage
+\section{Sharpness and a critical seed}
+Let the initial law put equal mass on $-1/2,1/2$. Write $\bar x$ for
+the mean of a law. Use $X^i_{t+1}=X^i_t+L_\mu\bar X_t$.
+The limit law stays fixed at mean zero. Put $g=1+L_\mu$. Then
+$\bar X_t=g^t\bar X_0$ and $X_t^i=X_0^i+(g^t-1)\bar X_0$.
+Initially the transport distance to the limit is exactly $|\bar X_0|$,
+the mass imbalance times the unit separation. Translation gives an
+upper bound $g^t|\bar X_0|$ at time $t$. The difference of the means
+gives the same lower bound by Jensen's inequality.
+
+\begin{lemma}[Binary imbalance]\label{lem:binary}
+With $k=\lfloor n/2\rfloor$,
+\[
+ d(n):=\E|\bar X_0|=\frac{\binom{2k}{k}}{2\cdot4^k},
+ \qquad \frac{1}{2\sqrt{3n}}\le d(n)\le\frac{1}{2\sqrt n}.
+\]
+\end{lemma}
+\begin{proof}
+Let $S$ be the sum of $n$ independent fair signs. By symmetry,
+$\E|S|=2^{1-n}\sum_{i>n/2}(2i-n)\binom ni$.
+Use $(2i-n)\binom ni=n(\binom{n-1}{i-1}-\binom{n-1}{i})$ and telescope.
+Divide by $2n$ and use $\binom{2k-1}{k}=\binom{2k}{k}/2$ for even $n$.
+Independence leaves only even powers in the fourth moment, giving
+$\E S^4=n+6\binom n2\le3n^2$. Hölder gives
+$n=\E S^2\le(\E|S|)^{2/3}(\E S^4)^{1/3}$. The upper bound follows from
+$\E|S|\le\sqrt n$.
+\end{proof}
+
+Consequently \eqref{eq:emp} has the correct exponential and size orders,
+with equality at $n=1$. For the two constant policies $u=\pm1$ take reward
+$u(c_t-|\bar X_t|)$ where $c_t=g^t d(m)$ is fixed at design time.
+At $m$ either sign is optimal. Choosing minus costs
+$2(d(m)-d(N))\sum_{t<H}g^t$ at $N>m$ with unit weights.
+For $N\ge12m$ this is at least $\sum_{t<H}g^t/(2\sqrt{3m})$.
+With $m=1$ and $N\to\infty$ the regret approaches the theorem's upper
+bound. A small downward perturbation of $c_t$ removes the seed tie.
+
+\paragraph{A strict switch with bounded states.}
+Take $H=1$ and actions $u\in\{0,1\}$ constant across agents, with reward
+$u(0.07-|\bar X_0|)$. Consecutive central coefficients at $k+1,k$
+have ratio $(2k+1)/(2k+2)<1$. Since $d(31)=0.07223222\ldots$ and
+$d(32)=0.06997497\ldots$, the unique optimum switches from wait to go
+at $N_{\rm crit}=32$. Every smaller seed optimum loses
+$0.07-d(128)=0.03480695\ldots$ on 128. This is a change of optimal
+behavior even with a Lipschitz payoff.
+
+\newpage
+\section{Structured interactions and a finite-state check}
+\paragraph{Fixed blocks of a graphon.}
+Consider $b$ types with independent initial states within and across
+types, $n_h$ agents of type $h$, and a nonnegative row-stochastic
+matrix $P$. Type $h$ sees $\sum_l P_{hl}\mu_{l,t}^{n_l}$. These weights
+describe a normalized step graphon with fixed block proportions. For
+instance, block masses $\alpha_l$ and edge weights $W_{hl}$ give
+$P_{hl}=W_{hl}\alpha_l/\sum_v W_{hv}\alpha_v$ for positive denominators.
+Hold this matrix fixed between populations. Assume common bounds as in
+\eqref{eq:kernel} and Lemma~\ref{lem:emp} for each type, and a global
+reward functional Lipschitz with constant $R$ in the maximum type
+distance. Then Theorems~\ref{th:chaos} and \ref{th:transfer} extend,
+using the minimum block size for each population and a per-type empirical
+bound. For the global reward, the maximum has to be handled with care.
+
+Indeed, set $M_t=\max_h\E\W(\mu_{h,t}^{n_h},\mu_{h,t})$ and let
+$e_t$ be the maximum expected tagged discrepancy over types. Mixing
+couplings with weights $P_{hl}$ bounds the expected input discrepancy by
+$M_t$. The proof above yields $M_t\le e_t+B/\sqrt{\min_l n_l}$ and
+$e_{t+1}\le a e_t+L_\mu M_t$. Writing $W_{1,h}$ for the type $h$ distance, use
+$\E\max_h W_{1,h}\le\sum_h\E W_{1,h}\le bM_t$, hence replace $R$ by $bR$.
+For a fixed weighted average of type rewards each satisfying
+\eqref{eq:reward} on its mixture, $R$ suffices by linearity.
+No approximation rate for an arbitrary graphon or sampled edges is implied.
+
+\begin{center}
+\includegraphics[width=\linewidth]{../figures/transfer.pdf}
+\parbox{\linewidth}{\small\textbf{Figure 1.} Left, expected $\W$ at $n=128$
+(solid) and \eqref{eq:emp} (dashed) for the resampling chain below.
+Right, exact initial imbalance and the $0.07$ payoff threshold.
+The two panels concern different experiments.}
+\end{center}
+For the left panel, let $i$ count ones in a binary swarm started at
+probability $1/2$. The next count is binomial with parameters $n$ and
+$\clip_{[0,1]}(1/2+\rho(i/n-1/2))$. The limit stays at $1/2$,
+$a=0$ and $L_\mu=\rho$. Multiplying the count distribution by this
+transition matrix gives the expected absolute fraction error without
+sampling. We check 234 time-size-regime combinations and 108 transfers
+of signed policies with reward $\pm(c-|i/n-1/2|)$. The untruncated
+envelope can exceed the diameter, as the expanding case illustrates.
+
+\newpage
+\section{Choosing the population of each update}
+Suppose the training error has a scalar certificate $e_n\ge0$ with
+$\gap_n\le e_n^p$ for some $p>0$. Choose a floor $m$, a target $N\ge m$,
+$B_*>0$, $A>B_*/\sqrt m$, and $0<q<1$. Write $b_n=B_*/\sqrt n$.
+Assume the following for the permitted optimizer and reachable iterates.
+\begin{enumerate}
+\item At zero initialization $e_n(0)\le A-b_n$.
+\item Moving unchanged weights from $h$ to $n\ge h$ gives
+$e_n\le e_h+b_h-b_n$.
+\item One update at size $n$ gives $e_n^+\le q e_n$ at cost $\tau n$.
+\end{enumerate}
+The second assumption is a signed drift bound. It is stronger than
+Theorem~\ref{th:transfer}, which controls a sum of two errors. If the
+learner can change its update rule freely, a one-step exact solve could
+eliminate the entire reason for staging.
+
+Number updates backwards, with $x_0=N$ the mandatory last update and
+$N\ge x_1\ge\cdots\ge x_{s-1}\ge m$. Repeated sizes are allowed. The
+shifted error $e_n+b_n$ cannot increase on transfer and contracts toward
+$b_n$ on update. Induction starting at $A$ gives the final certificate
+\begin{equation}
+ E(x)=q^s A+(1-q)B_*\sum_{j=0}^{s-1}q^j x_j^{-1/2}-b_N,
+ \qquad C(x)=\tau\sum_{j=0}^{s-1}x_j. \label{eq:front}
+\end{equation}
+When the three bounds hold with equality and $\gap_n=e_n^p$, the
+certificate is the actual root error. In general we optimize guaranteed
+accuracy, which may be conservative.
+
+\begin{theorem}[Growth at a supporting price]\label{th:price}
+For $\lambda>0$ minimize $C/\tau+\lambda E$ over real sizes and all
+finite positive update counts. Keep $x_0=N$. For $j\ge1$ take
+\begin{align}
+ h_j&=\clip_{[m,N]}\!\left[(\lambda(1-q)B_*q^j/2)^{2/3}\right],
+ \label{eq:size}\\[-2pt]
+ v_j&=h_j+\lambda(1-q)q^j(b_{h_j}-A).\label{eq:price}
+\end{align}
+Here clipping projects onto the indicated interval.
+Include exactly the consecutive indices with $v_j<0$, optionally retaining
+a zero tie. The forward growth ratio between consecutive unclipped
+optional updates is $r^*=q^{-2/3}$. The schedule minimizes cost at its
+own achieved tolerance $E^p$.
+\end{theorem}
+
+\newpage
+\begin{proof}
+Use $q^s A=A-(1-q)A\sum_{j<s}q^j$. Apart from a constant and the mandatory
+term, each included index contributes
+\[
+ f_j(h)=h+\lambda(1-q)q^j(B_*h^{-1/2}-A).
+\]
+The derivative is $1-\lambda(1-q)q^j B_*/(2h^{3/2})$ with positive
+derivative $3\lambda(1-q)q^j B_*/(4h^{5/2})$. Solving and clipping gives
+\eqref{eq:size}. These minimizers decrease weakly with $j$, so the order
+constraint is satisfied. For each $h$, $f_j(h)$ increases strictly with
+$j$ since $b_h<A$. The difference is bounded below by
+$\lambda(1-q)^2q^j(A-b_m)>0$, uniformly in $h$. Thus the minima increase
+strictly to $m$ by uniform convergence. Only a finite prefix can reduce
+cost. Dividing consecutive interior sizes gives the ratio. Any cheaper
+schedule with no larger error would lower the penalized objective.
+\end{proof}
+
+\section{Exact integer schedules at arbitrary tolerance}
+Put $\delta=\eps^{1/p}>0$. If zero already meets the target, return it
+when deployment requires no training. Otherwise the direct baseline is
+\[
+ s_D=\max\left\{1,\left\lceil
+ \frac{\log((A-b_N)/\delta)}{\log(1/q)}\right\rceil\right\}.
+\]
+The direct bound is $q^{s_D}(A-b_N)$. The following finite formula
+handles skipped tolerances between supported points and rounding of sizes.
+
+\begin{proposition}[Integer allocation]\label{prop:int}
+For each $1\le s\le 1+\lfloor(Ns_D-N)/m\rfloor$ start with
+$x_0=N$, $x_j=m$ for $1\le j<s$. Let $E_s^0$ be \eqref{eq:front} there.
+Order the multiset
+\[
+ \Delta_{jh}=(1-q)B_*q^j(h^{-1/2}-(h+1)^{-1/2}),
+ \quad 1\le j<s,\quad m\le h<N
+\]
+from largest to smallest. Use the shortest prefix with sum at least
+$E_s^0-\delta$, discarding $s$ if impossible. Denote its length by $l_s$.
+Minimize $N+(s-1)m+l_s$ over surviving counts. For the minimizing count,
+$x_j$ for $j>0$ is $m$ plus the number of selected entries for $j$.
+\end{proposition}
+\begin{proof}
+Every unit increment costs one in units of $\tau$ and reduces the
+certificate by its displayed amount. These amounts strictly decrease
+in $h$ by strict convexity and in $j$ by $q<1$. Thus the largest $l$
+entries respect both predecessor increments and the size order, with
+arbitrary tie breaking. No $l$ increments can save more. Any count above
+the stated range costs more than direct training even at the floor.
+\end{proof}
+
+\paragraph{A conservative schedule from value bounds alone.}
+If only Theorem~\ref{th:transfer} and contraction of finite regret by
+$q$ per update are available, put $d_n=2C_H/\sqrt n$ and initially
+$z=A\ge\gap_\infty(0)$. On the first update $\gap_n(0)\le z+d_n$.
+Thereafter take $z=\gap_h+d_h$ after each update at $h$. The next
+pre-update gap at $n$ is at most $z+d_n$ by transfer, even if $h=n$.
+Thus $z^+\le qz+(1+q)d_n$. Iterating gives \eqref{eq:front} with
+$B_*=2C_H(1+q)/(1-q)$ and final subtraction $d_N$ in place of $b_N$.
+The price proof still applies for $A>b_m$ since only a constant changes.
+This bound pays extra even on repeated sizes. Compare it against direct
+contraction $q^s(A+d_N)$, especially for tight tolerances.
+
+\newpage
+\section{A solvable interacting swarm}
+Each episode starts with independent standard Gaussian signals $X_i$.
+A consensus step and a shared scalar action $\theta$ produce
+\[
+ Y_i=(X_i+\bar X)/2,\quad
+ Z_i=\theta\{2(A-c|\bar Y|)-\theta\},\qquad c=\sqrt{\pi/2}.
+\]
+Reward is the average terminal state. Each agent uses the same learned
+constant at the second step. The first transition couples all states
+and preserves their mean. The second is deterministic given that mean.
+For bounded $|\theta|\le M$, its measure modulus is at most $2Mc$,
+since the mean is 1-Lipschitz in $\W$. The first transition has moduli
+$1/2,1/2$. The limit signals before the action are Gaussian, and the
+terminal law in the limit is a point mass. These satisfy the moment
+condition above. The noisy experiment below allows all real iterates,
+and uses a direct moment calculation.
+
+Since $\bar Y=\bar X$ is Gaussian with variance $1/n$, integration of
+$2z\exp(-z^2/2)/\sqrt{2\pi}$ over $z>0$ gives
+$\E c|\bar Y|=1/\sqrt n$. Hence
+\[
+ J_n(\theta)=2\theta(A-n^{-1/2})-\theta^2,\quad
+ \theta_n^*=A-n^{-1/2},\quad
+ \gap_n(\theta)=(\theta_n^*-\theta)^2 .
+\]
+In particular $\gap_N(\theta_m^*)=(m^{-1/2}-N^{-1/2})^2$.
+Gradient ascent with step $(1-q)/2$ sends
+$\theta$ to $q\theta+(1-q)\theta_n^*$. From zero, nondecreasing
+populations and $A>1/\sqrt m$ keep every iterate between zero and the
+current optimum by convexity. Thus $e_n=\theta_n^*-\theta$ on these
+iterates realizes every equality in \eqref{eq:front}, with $B_*=1,p=2$.
+
+\begin{corollary}[A family with exact doubling]\label{cor:double}
+Let $A=4/5$, $m=8$, $q=2^{-3/2}$, $N=8\cdot2^K$ for integer $K\ge0$
+and $\lambda=2N^{3/2}/(1-q)$. Then the price optimum is one update at
+each of $8,16,\ldots,N$, costing $\tau(2N-8)$.
+\end{corollary}
+\begin{proof}
+The unconstrained sizes are $N/2^j$. At an interior optimum
+$v_j=h_j(3-2A\sqrt{h_j})<0$ for $h_j\ge8$, also valid at exact
+contact with the floor. At $j=K+1$ the unconstrained size is 4,
+so $v_j=8+16(1/\sqrt8-4/5)>0$. Theorem~\ref{th:price} stops the
+sequence. The cost is the finite geometric sum.
+\end{proof}
+
+\newpage
+\section{From zero to 128 agents}
+For Corollary~\ref{cor:double} the root regret equals
+\[
+ E_* = q^{K+1}A+
+ \frac{2(1-q)(1-2^{-(K+1)})-1}{\sqrt N}.
+\]
+Indeed $q\sqrt2=1/2$ in \eqref{eq:front}. At $\eps=E_*^2$ the exact
+direct-to-staged cost ratio is $Ns_D/(2N-8)$. Since $1-2q>0$,
+$E_*=\Theta(N^{-1/2})$ and the ratio grows as
+$\log N/(4\log(1/q))+O(1)$ along this family. This scaling uses a
+tightening tolerance.
+
+\paragraph{An integer certificate for a rounded target.}
+At $N=128$ take $\eps=0.00072$. Exact substitution gives
+$E_*^2=73953/6553600-2449\sqrt2/327680$. Any feasible schedule has
+\[
+ C/\tau\ \ge\ 248-\lambda(\sqrt\eps-E_*)=247.5690015\ldots .
+\]
+This follows by moving the error term in the price inequality to the
+right. Integer sizes force at least 248. Direct training first meets the
+target after four updates since the third regret is $0.0009890452$.
+The tolerance was chosen near the supported point to allow this certificate.
+
+\begin{center}
+\includegraphics[width=\linewidth]{../figures/curriculum.pdf}
+\parbox{\linewidth}{\small\textbf{Figure 2.} Left, exact target regret after each
+update, with dotted tolerance. Lines join observations. Right, the
+increase in $f_j$ from its minimum, clipped vertically for readability.
+The four optional minima select 64, 32, 16 and 8 in reverse time.}
+\end{center}
+
+\noindent We implement the expected gradient by two equal-weight scenarios
+with all signals set to $\pm1/(c\sqrt n)$ respectively. The integrand
+depends only on the absolute sample mean and is affine in it, so this
+quadrature is exact for both reward and gradient. These scenarios are
+integration nodes chosen for this particular observable. Both methods execute
+the two transitions in both scenarios, so $\tau=4$. The curriculum takes
+992 agent-steps and direct training 2,048, saving $51.5625\%$ or a
+factor $64/31$. The direct run finishes with smaller regret because
+the common stopping test is applied after discrete updates.
+
+\newpage
+\section{What changes under fresh sampling?}
+The exact run carries just one scalar between populations. The gap of a
+fully optimized seed deployed unchanged differs from the gap of an
+intermediate iterate, as the first two numerical columns show.
+\begin{center}
+\small
+\begin{tabular}{rrrrr}
+\toprule
+$n$ & $\gap_{128}(\theta_n^*)$ & $\gap_{128}(\theta_{\rm after})$ &
+$\theta_{\rm after}$ & Agent-steps to date\\
+\midrule
+8 &0.07031250&0.17893556&0.288604&32\\
+16&0.02611833&0.06453080&0.457583&96\\
+32&0.00781250&0.02159466&0.564660&224\\
+64&0.00134041&0.00571877&0.635989&480\\
+128&0&0.00071485&0.684875&992\\
+\bottomrule
+\end{tabular}
+\end{center}
+Now simulate $b$ fresh independent Gaussian swarms at each update and
+average their terminal gradients. With $\xi$ the batch average of
+$c|\bar Y|$, the unconstrained update becomes
+$\theta^+=q\theta+(1-q)(A-\xi)$. We have
+$\E\xi=1/\sqrt n$ and $\operatorname{Var}(\xi)=(\pi/2-1)/(bn)$
+by the Gaussian second moment. The mean iterate follows exact training.
+The independent innovations have zero covariance with the past, so the
+variance obeys $V^+=q^2V+(1-q)^2(\pi/2-1)/(bn)$. Starting at $V=0$,
+\[
+ \E\gap_N=E(x)^2+\frac{D(x)}{b},\qquad
+ D(x)=(1-q)^2(\pi/2-1)\sum_{j=0}^{s-1}q^{2j}/x_j.
+\]
+The following results use 2,048 independent runs per row, all starting
+at zero. Each run is evaluated by its exact terminal regret. Hit rate
+is the fraction with regret at most $0.00072$.
+\begin{center}
+\small
+\begin{tabular}{lrrrrr}
+\toprule
+Schedule & $b$ & Theory & Sample mean & Standard error & Hit rate\\
+\midrule
+Staged &2&0.0019560&0.0021577&0.0000735&47.12\%\\
+Direct &2&0.0011882&0.0011789&0.0000439&60.35\%\\
+Staged &512&0.0007197&0.0007232&0.0000025&50.29\%\\
+Direct &512&0.0001278&0.0001272&0.0000010&100.00\%\\
+\bottomrule
+\end{tabular}
+\end{center}
+For a fixed path with $E(x)^2<\eps$ the smallest constant batch
+meeting expected regret is $\lceil D(x)/(\eps-E(x)^2)\rceil$.
+The staged path requires 482 (239,072 agent-steps), the direct path
+4 (4,096 agent-steps). A small deterministic margin makes the staged
+path expensive under this criterion. These are path-specific minima.
+Changing sizes, update counts or batch allocation could improve them.
+The expectation guarantee alone gives no high-probability success claim.
+
+In fact even varying the batch by update cannot rescue this particular
+five-update path. For independent draws and fixed positive batches $b_j$,
+Cauchy--Schwarz gives
+\[
+ \left(\sum_j b_j x_j\right)
+ \left(\sum_j\frac{q^{2j}}{b_jx_j}\right)\ge
+ \left(\sum_j q^j\right)^2.
+\]
+The same variance calculation therefore requires at least
+$2(\pi/2-1)(1-q^s)^2/(\eps-E(x)^2)$ agent-steps, over 219,088 here.
+
+\newpage
+\section{A training prescription and its boundaries}
+\paragraph{Screen for a change of behavior.}
+Choose a population floor that preserves required roles and the target
+task. In the binary decision of Lemma~\ref{lem:binary}, the exact floor
+for transferring the optimal action to 128 is 32. This restriction is
+specific to unchanged deployment of that action. The consensus example
+uses a separate floor of eight. Without a task-specific calculation,
+Theorem~\ref{th:transfer} gives a sufficient seed for unchanged deployment.
+For $\eps>\eta+2C_H/\sqrt N$ it suffices to take
+\[
+ m\ \ge\ \left\lceil
+ \left(\frac{2C_H}{\eps-\eta-2C_H/\sqrt N}\right)^2
+ \right\rceil .
+\]
+If this exceeds $N$, the bound gives no smaller certified seed. Training
+at $N$ itself only needs a bound on the optimization error.
+
+\paragraph{Specify the optimizer and the compute budget.}
+Establish $A,B_*,q,p$ and the floor on the intended range. For a supported
+price, let $J$ be the largest positive $j$ with $v_j<0$, or zero if none.
+Then $N_0=h_J$ if $J>0$, otherwise $N_0=N$. Read the remaining sizes
+backwards from \eqref{eq:size} and append $N$. For integer populations
+at a prescribed tolerance, use Proposition~\ref{prop:int} directly. Merge
+repetitions into distinct sizes $N_k$ and set
+\[
+ T_k=\tau\sum_{j=0}^{s-1}\mathbf 1\{x_j=N_k\},\qquad
+ C_{\rm total}=\sum_k N_k T_k,\qquad
+ \text{cost ratio}=\frac{\tau N s_D}{C_{\rm total}}.
+\]
+Carry weights forward without reinitialization. Under the doubling
+corollary each $T_k=\tau$ and $N_0=8$. If $q=1/8$ instead, the interior
+ratio is four. If $B_*=0$ and one update solves the target, mandatory
+target training alone is optimal. Thus mean-field regularity cannot
+determine an optimizer-independent growth factor.
+
+\paragraph{Validate the training signal.}
+Inspect the achieved margin $\eps-E^p$ before replacing exact integration
+by samples. For the Gaussian model with unequal batches $b_j$, replace
+$1/(bx_j)$ by $1/(b_jx_j)$ in the variance sum. In real simulators,
+estimate both variability and changes of the optimum independently of
+the final evaluation. Empirical estimates of $q$ and drift are planning
+inputs unless accompanied by uniform guarantees. Pairwise communication,
+synchronization, observation costs and credit assignment may invalidate a
+linear agent-step model. The scalar consensus task isolates one effect
+of population size and provides no evidence of a particular speedup for
+neural policies or for robots with local sensing.
+
+\newpage
+\section{Relation to prior work and reproducibility}
+Yang et al.~\cite{yang} approximate interactions through local mean
+actions. Gu et al.~\cite{gu} develop cooperative mean-field control and
+Q-learning with an inverse-square-root approximation rate. The
+coupling here belongs to the propagation-of-chaos tradition surveyed by
+Carmona and Delarue~\cite{cd}. Our calculation makes the two finite
+population errors and their horizon factors explicit for a common
+policy class. Yardim et al.~\cite{yardim} study limitations of
+finite-player approximation in mean-field games. Our amplification
+example concerns cooperative regret. Cui and Koeppl~\cite{cui} analyze
+graphon games and approximate Nash equilibria. The fixed-block argument
+here only compares team rewards under matched mixtures.
+
+Long et al.~\cite{long} already grow training populations by stages.
+Adaptive sample-size methods in empirical risk minimization also exploit
+progress carried between related objectives~\cite{mokhtari}. Here the
+population changes the objective itself. The specific contribution is a
+joint price calculation for update sizes and count, an integer certificate
+and an exactly solvable example where changing the gradient estimator
+reverses a compute comparison. We claim neither priority for population
+curricula nor a general lower bound on all training algorithms.
+
+\paragraph{Reproduction.}
+Run \texttt{python scripts/verify\_and\_run.py} from the project root.
+The script checks algebraic identities, 45 small exhaustive schedule
+comparisons, count-chain bounds and exact binary sums. It regenerates the
+figures and machine-readable results, including random seeds and the full
+training trace for exact updates. Fixed seeds make the sampled comparisons
+repeatable in the documented environment.
+\begingroup
+\small
+\setlength{\parskip}{0pt}
+\begin{thebibliography}{9}
+\setlength{\itemsep}{2pt}
+\bibitem{yang} Y. Yang, R. Luo, M. Li, M. Zhou, W. Zhang and J. Wang.
+\href{https://proceedings.mlr.press/v80/yang18d.html}{Mean Field Multi-Agent Reinforcement Learning}.
+ICML, 2018.
+\bibitem{gu} H. Gu, X. Guo, X. Wei and R. Xu.
+\href{https://doi.org/10.1137/20M1360700}{Mean-Field Controls with Q-Learning for Cooperative MARL: Convergence and Complexity Analysis}.
+SIAM Journal on Mathematics of Data Science, 2021.
+\bibitem{cd} R. Carmona and F. Delarue.
+\href{https://doi.org/10.1007/978-3-319-58920-6}{Probabilistic Theory of Mean Field Games with Applications I}.
+Springer, 2018.
+\bibitem{yardim} B. Yardim, A. Goldman and N. He.
+\href{https://arxiv.org/abs/2402.05757}{When is Mean-Field Reinforcement Learning Tractable and Relevant?}
+arXiv:2402.05757, 2024.
+\bibitem{cui} K. Cui and H. Koeppl.
+\href{https://arxiv.org/abs/2112.01280}{Learning Graphon Mean Field Games and Approximate Nash Equilibria}.
+ICLR, 2022.
+\bibitem{long} Q. Long, Z. Zhou, A. Gupta, F. Fang, Y. Wu and X. Wang.
+\href{https://arxiv.org/abs/2003.10423}{Evolutionary Population Curriculum for Scaling Multi-Agent Reinforcement Learning}.
+arXiv:2003.10423, 2020.
+\bibitem{mokhtari} A. Mokhtari and A. Ribeiro.
+\href{https://papers.nips.cc/paper_files/paper/2017/hash/81e5f81db77c596492e6f1a5a792ed53-Abstract.html}{First-Order Adaptive Sample Size Methods to Reduce Complexity of Empirical Risk Minimization}.
+NeurIPS, 2017.
+\end{thebibliography}
+\endgroup
+\end{document}
